@@ -17,8 +17,7 @@
   "overrides": {
     "picomatch": "^4.0.4",
     "flatted": "^3.4.2",
-    "@babel/core": "^7.29.6",
-    "minimatch": "^11.0.1"
+    "@babel/core": "^7.29.6"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
