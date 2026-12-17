@@ -420,7 +420,7 @@ There is also an NLNOG Looking Glass proxy endpoint under `functions/api/nlnog/`
 ## Development
 
 Requirements:
-- Node.js (CI uses Node 20)
+- Node.js 26 (pinned in `.nvmrc` and `.node-version`; CI and Cloudflare Pages use it too)
 
 Install and run (frontend):
 ```bash
