@@ -1,5 +1,6 @@
 import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { waitForMeasurement } from "./lib/globalping";
+import { httpProtocolFor, parseHttpInput } from "./lib/httpInput";
 import { setStoredAtlasKey, waitForAtlasMeasurement } from "./lib/atlas";
 import { GEO_PRESETS } from "./geoPresets";
 import VisualCompare from "./VisualCompare";
@@ -1491,25 +1492,6 @@ function buildDnsCompare(v4, v6, { strict = false, excludeKeys = null } = {}) {
   return { rows, summary };
 }
 
-
-function parseHttpInput(raw) {
-  const s = (raw || "").trim();
-  if (!s) return null;
-
-  try {
-    const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(s);
-    const u = hasScheme ? new URL(s) : new URL(`https://${s}`);
-    return {
-      host: u.hostname,
-      path: u.pathname || "/",
-      query: u.search ? u.search.slice(1) : "",
-      protocol: u.protocol === "http:" ? "HTTP" : u.protocol === "https:" ? "HTTPS" : null,
-      port: u.port ? Number(u.port) : null,
-    };
-  } catch {
-    return null;
-  }
-}
 
 function pickHttpTotalMs(x) {
   const r = x?.result;
@@ -3034,11 +3016,9 @@ ${paramLines}` : header;
 
       effectiveTarget = httpParsed.host;
 
-      if (httpParsed.protocol) {
-        httpEffectiveProto = httpParsed.protocol;
-        // manteniamo il selettore coerente se l'utente ha scritto http:// o https://
-        if (syncHttpFields && httpProto !== httpParsed.protocol) setHttpProto(httpParsed.protocol);
-      }
+      httpEffectiveProto = httpProtocolFor(httpProto, httpParsed.protocol);
+      // manteniamo il selettore coerente se l'utente ha scritto http:// o https://
+      if (syncHttpFields && httpProto !== httpEffectiveProto) setHttpProto(httpEffectiveProto);
 
       if ((httpEffectivePath === "/" || !httpEffectivePath) && httpParsed.path && httpParsed.path !== "/") {
         httpEffectivePath = httpParsed.path;

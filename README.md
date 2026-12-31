@@ -283,7 +283,7 @@ Basic:
 
 Advanced:
 - **Method**
-- **Proto:** `http` / `https`
+- **Proto:** `http` / `https` / `http2` (the scheme of a full URL, when there is one, wins; `http2` goes with `https://`)
 - **Path / Query / Port**
 - **Resolver:** optional; empty means probe default resolver
 
