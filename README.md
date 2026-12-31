@@ -87,6 +87,8 @@ Globalping provides a distributed probe network and an API for measurements. pin
 - `ping`, `traceroute`, `mtr`, `dns`, `http`.
 - `Net` filtering (eyeball/datacenter) via Globalping location tags.
 
+No account is needed, except for `http` with a path or a query: from **February 22, 2027** Globalping [wants a token](https://blog.globalping.io/http-measurements-authentication/) for those. ping6.it uses the one of the site (`GLOBALPING_TOKEN`, see [Cloudflare Pages configuration](#cloudflare-pages-configuration)), within its limits, or one that the visitor pastes in the UI (kept in memory, never stored).
+
 ### RIPE Atlas
 
 RIPE Atlas can provide significantly more probes in some regions, but it comes with different constraints:
@@ -145,7 +147,7 @@ Choose the measurement network backend:
 
 When the site has a RIPE Atlas key of its own, no key is asked for: measurements run with the key of the site, on up to 25 probes for each test and 6 tests an hour for each address (200 a day for everybody). You can still paste your **own Atlas API key** to use your credits and lift those limits (up to 50 probes). Without a key of the site, your own key is required.
 
-**Privacy note:** your own Atlas API key is not stored locally in your browser and is **never included in share links**.
+**Privacy note:** your own Atlas API key and your own Globalping token are not stored locally in your browser and are **never included in share links**.
 
 ### Target / Multi-target
 - **Single target:** one hostname (or IP literal for DNS on Globalping).
@@ -284,7 +286,7 @@ Basic:
 Advanced:
 - **Method**
 - **Proto:** `http` / `https` / `http2` (the scheme of a full URL, when there is one, wins; `http2` goes with `https://`)
-- **Path / Query / Port**
+- **Path / Query / Port** (a path or a query needs a Globalping token from February 22, 2027, except `/robots.txt`, `/favicon.ico`, `/.well-known/` and files named `globalping-…`; see [Globalping](#globalping-default))
 - **Resolver:** optional; empty means probe default resolver
 
 Output:
@@ -393,6 +395,9 @@ This repo includes Cloudflare Pages Functions used by the UI:
 - `POST /api/atlas/anchor-pings`
   Creates one-off pings from the probes of a measurement to a few RIPE Atlas anchors, for the probe location check (Turnstile, rate limits; only anchors can be aimed at).
 
+- `GET /api/globalping/config`
+  Tells the UI whether the site has a Globalping token of its own, and the limit that goes with it (nothing about the token).
+
 - `POST /api/globalping/measurements`
   Proxy/sanitizer for Globalping create requests (defensive validation/clamping).
 
@@ -457,6 +462,10 @@ ping6.it is designed to run on **Cloudflare Pages** with Pages Functions.
   - `ATLAS_SHARED_MAX_PROBES` (default 25): probes for each test
   The key of the site is never used to read a measurement, so it cannot open private measurements of its owner; give it only the permission to create measurements.
   A secret set after a deployment is read only by the next one: deploy again (any push to the production branch) and check that `GET /api/atlas/config` answers `sharedKey: true`.
+- `GLOBALPING_TOKEN` (Pages secret): the Globalping token of the site (free account on [dash.globalping.io](https://dash.globalping.io), then *Tokens*). It is sent only with the `http` measurements that need one (a path or a query); a visitor can send their own (`X-Globalping-Token`), which is then used instead. A free account has 500 tests an hour, and each probe counts as one for each family (a pair on 10 probes is 20 tests), so its use is bounded (the limits need a KV binding to be kept reliably):
+  - `GLOBALPING_SHARED_HOURLY_PER_IP` (default 10): runs an hour for each address
+  - `GLOBALPING_SHARED_DAILY` (default 200): runs a day for everybody
+  As above, a secret is read from the next deployment on: check that `GET /api/globalping/config` answers `sharedToken: true`.
 - KV binding **`ASN_META_KV`** (recommended)
   - Used for ASN metadata caching
   - Can also be used for rate limiting storage (zero-config)

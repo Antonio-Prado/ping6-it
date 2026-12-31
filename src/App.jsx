@@ -278,6 +278,7 @@ const COPY = {
     backendAtlas: "RIPE Atlas",
     atlasApiKey: "Atlas API key",
     atlasApiKeyOptional: "Atlas API key (optional)",
+    gpToken: "Globalping token (optional)",
     command: "Command",
     net: "Net",
     from: "From",
@@ -451,6 +452,8 @@ const COPY = {
     helpBackend: "Choose the measurement network backend. Globalping is the default. RIPE Atlas can provide many more probes; it needs an API key unless this site provides its own.",
     helpAtlasKey: "Get an API key from RIPE Atlas: log in → My Atlas → Keys (API Keys) → Create key. Paste it here. Kept in memory (not stored) and never included in share links.",
     helpAtlasKeyOptional: ({ n, tests }) => `No key is needed: ping6.it measures with its own RIPE Atlas key, up to ${n} probes for each test and ${tests} tests an hour for each address. Paste your own key to use your credits and lift those limits (up to 50 probes). Kept in memory (not stored) and never included in share links.`,
+    helpGpToken: "From February 22, 2027, Globalping wants a token for HTTP tests with a path or a query; a hostname alone needs none. Create a free account on dash.globalping.io, then a token under Tokens, and paste it here. Kept in memory (not stored) and never included in share links.",
+    helpGpTokenShared: ({ tests }) => `No token is needed: for HTTP tests with a path or a query ping6.it uses its own Globalping token, up to ${tests} tests an hour for each address. Paste your own token (dash.globalping.io → Tokens) to use your limits instead. Kept in memory (not stored) and never included in share links.`,
     helpAsn: "Filter probes by ASN (e.g. 12345).",
     helpIsp: "ISP name filtering is not supported by the Globalping API: use an ASN when possible.",
     asnCellHint: "Click for ASN details.",
@@ -2026,6 +2029,24 @@ export default function App() {
   }, []);
   const atlasHasOwnKey = Boolean(String(atlasApiKey || "").trim());
   const atlasKeyAvailable = atlasHasOwnKey || Boolean(atlasShared);
+  // The token of Globalping of the visitor, for the HTTP tests with a path or a query (in memory only), and the limit of the
+  // token of this site, when it has one.
+  const [gpToken, setGpToken] = useState("");
+  const [gpShared, setGpShared] = useState(null);
+  useEffect(() => {
+    let live = true;
+    fetch("/api/globalping/config")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (live && d && d.sharedToken) setGpShared({ hourlyPerIp: Number(d.hourlyPerIp) || 10 });
+      })
+      .catch(() => {
+        // ignore: the field says how to get a token
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
   const [from, setFrom] = useState("Western Europe");
   const [gpTag, setGpTag] = useState("any"); // any | eyeball | datacenter
   const [limit, setLimit] = useState(3);
@@ -2780,8 +2801,8 @@ export default function App() {
     const code = data?.error;
 
     if (status === 429) {
-      // the limits of the RIPE Atlas key of this site say what to do next
-      if (String(code || "").startsWith("atlas_shared_") && data?.message) return String(data.message);
+      // the limits of the RIPE Atlas key and of the Globalping token of this site say what to do next
+      if (/^(atlas|globalping)_shared_/.test(String(code || "")) && data?.message) return String(data.message);
       return t("errorRateLimited", { retryAfter: retry });
     }
 
@@ -2824,6 +2845,7 @@ Codes: ${codes.join(", ")}` : t("errorHumanVerification");
       code === "invalid_target" ||
       code === "invalid_type" ||
       code === "invalid_flow" ||
+      code === "invalid_globalping_token" ||
       code === "unsupported_type"
     ) {
       const header = data?.message || t("errorInvalidRequest");
@@ -2834,6 +2856,14 @@ ${paramLines}` : header;
 
     if (code === "globalping_failed") {
       const upstream = data?.details || {};
+      if (upstream?.error?.type === "authentication_required") {
+        return "Globalping wants a token for HTTP tests with a path or a query. Paste yours in the Globalping token field and retry, or test the hostname alone.";
+      }
+      if (upstream?.error?.type === "unauthorized") {
+        return String(gpToken || "").trim()
+          ? "Globalping refused your token. Check it, or clear the field, and retry."
+          : "Globalping refused the token of this site. Paste your own in the Globalping token field and retry, or test the hostname alone.";
+      }
       const isValidation = upstream?.error?.type === "validation_error";
       const header = isValidation
         ? `Globalping rejected the request (${data?.status || status})`
@@ -2900,6 +2930,9 @@ ${paramLines}` : header;
     if (backend === "atlas" && String(atlasApiKey || "").trim()) {
       headers["X-Atlas-Key"] = String(atlasApiKey || "").trim();
     }
+    if (backend === "globalping" && cmd === "http" && String(gpToken || "").trim()) {
+      headers["X-Globalping-Token"] = String(gpToken || "").trim();
+    }
     const res = await fetch(url, {
       method: "POST",
       headers,
@@ -2953,6 +2986,9 @@ ${paramLines}` : header;
     const headers = { "content-type": "application/json" };
     if (isAtlas && String(atlasApiKey || "").trim()) {
       headers["X-Atlas-Key"] = String(atlasApiKey || "").trim();
+    }
+    if (isGp && cmd === "http" && String(gpToken || "").trim()) {
+      headers["X-Globalping-Token"] = String(gpToken || "").trim();
     }
 
     const res = await fetch(url, {
@@ -5788,6 +5824,21 @@ ${paramLines}` : header;
                 <option value="HTTP2">HTTP2</option>
               </select>
             </label>
+
+            {backend === "globalping" && (
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                {t("gpToken")} <Help text={gpShared ? t("helpGpTokenShared", { tests: gpShared.hourlyPerIp }) : t("helpGpToken")} />{" "}
+                <input
+                  value={gpToken}
+                  onChange={(e) => setGpToken(e.target.value)}
+                  disabled={running}
+                  type="password"
+                  autoComplete="off"
+                  placeholder={gpShared ? "not needed" : "for a path or a query"}
+                  style={{ padding: 6, width: 180 }}
+                />
+              </label>
+            )}
 
             {advanced && (
               <>

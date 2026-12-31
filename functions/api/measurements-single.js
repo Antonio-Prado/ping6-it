@@ -1,3 +1,5 @@
+import { GLOBALPING_USER_AGENT } from "./_lib/globalpingAgent.js";
+import { resolveGlobalpingToken, spendSharedGlobalpingBudget } from "./_lib/globalpingToken.js";
 import { applyRateLimit } from "./_lib/rateLimit.js";
 import {
   sanitizeLocations,
@@ -35,10 +37,10 @@ function normalizeSameProbesAs(value) {
   return s;
 }
 
-async function postJson(url, payload, signal) {
+async function postJson(url, payload, token, signal) {
   const res = await fetch(url, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "user-agent": GLOBALPING_USER_AGENT, ...(token ? { authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify(payload),
     signal,
   });
@@ -130,6 +132,9 @@ export async function onRequestPost(context) {
     return badRequest(moCheck.error || "invalid_measurement_options", moCheck.message || "Invalid measurement options.", { measurementOptions });
   }
 
+  const { token, shared: sharedToken, invalid: invalidToken } = resolveGlobalpingToken(request, env, base.type, moCheck.value);
+  if (invalidToken) return badRequest("invalid_globalping_token", "This is not a Globalping token. Check it, or clear the field.");
+
   const limit = Math.max(1, Math.min(10, Number(base.limit) || 3));
 
   const same = normalizeSameProbesAs(sameProbesAs);
@@ -162,6 +167,12 @@ export async function onRequestPost(context) {
     return json({ error: "turnstile_bad_hostname", hostname: verify.hostname }, 403);
   }
 
+  // The token of this site spends the tests of its owner: bounded for each address and for each day.
+  if (sharedToken) {
+    const refused = await spendSharedGlobalpingBudget({ request, env });
+    if (refused) return json(refused.body, refused.status, refused.headers);
+  }
+
   // 2) Create the measurement server-side.
   const payload = {
     type: base.type,
@@ -173,7 +184,7 @@ export async function onRequestPost(context) {
   };
 
   try {
-    const m = await postJson(GLOBALPING_URL, payload, request.signal);
+    const m = await postJson(GLOBALPING_URL, payload, token, request.signal);
     return json({ m, warnings: [] });
   } catch (e) {
     const status = e.status || 500;

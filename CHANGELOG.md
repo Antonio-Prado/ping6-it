@@ -7,6 +7,7 @@ The format is based on **Keep a Changelog**, and this project aims to follow **S
 ## [Unreleased]
 
 ### Changed
+- Requests to Globalping are signed by the site (`User-Agent: ping6.it (https://ping6.it)`); reading a measurement no longer passes on the headers of the visitor's browser.
 - The address of the project on pages.dev (`ping6-it.pages.dev`) sends the page and the API to ping6.it, where the firewall, the bot detection and the rate limiting rule of the zone apply; a Turnstile token is accepted from ping6.it only.
 - `Cross-Origin-Opener-Policy: same-origin` on every file; `security.txt` expires on 2027-11-14.
 - Globalping is the backend on every visit: the page no longer reopens on the backend used last (a share link or a history entry still selects its own).
@@ -19,6 +20,7 @@ The format is based on **Keep a Changelog**, and this project aims to follow **S
 - Pressing *Ping the anchors of RIPE Atlas* on a RIPE Atlas measurement moved the page up to the human verification next to *Run*, away from the results. The page now stays where it is, and the box is brought back into view when the pings end.
 
 ### Added
+- HTTP tests with a path or a query can carry a Globalping token, which Globalping wants for them from February 22, 2027 (#166): the one that the visitor pastes next to *Proto*, or the one of the site (`GLOBALPING_TOKEN`), sent only when it is needed and bounded by runs an hour for each address and runs a day for everybody (`GLOBALPING_SHARED_HOURLY_PER_IP`, `GLOBALPING_SHARED_DAILY`). New endpoint `GET /api/globalping/config`.
 - Rate limits for each address on the endpoints that had none: creating a Globalping measurement without Turnstile (`POST /api/globalping/measurements`, 60 in ten minutes), and reading measurements, reports, ASN data and NLNOG prefixes (counted in the cache of the data centre, so that they cost no KV writes).
 - A Content-Security-Policy on every file (`public/_headers`), which limits scripts, frames, images and requests to this site and to the services the page uses (Turnstile, Cloudflare Web Analytics, the tiles of OpenStreetMap, RIPE Atlas, PeeringDB). On the page itself a function adds a nonce to the policy (`functions/_middleware.js`), for the bot detection script that Cloudflare inserts.
 - Probe locations: the three checks of the place (DNS root servers, exchange points, anchors of RIPE Atlas) are listed in the box, with the backends and the commands each applies to and what each did on the measurement shown.
