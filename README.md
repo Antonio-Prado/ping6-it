@@ -26,7 +26,6 @@ Feedback: mailto:antonio@prado.it
 - **Commands:** `ping`, `traceroute`, `mtr`, `dns`, `http` (Atlas: `ping`/`traceroute`/`dns` only)
 - **Geo selection** (macro region + sub-regions) and **Net** filter (eyeball/datacenter, Globalping only)
 - Probe filters: **limit**, **ASN**, **IPv6-capable probes only**
-  - **ISP** filter is best-effort and not guaranteed by upstream metadata; prefer ASN
 - **Multi-target** mode (run the same command over multiple targets)
 - **Per-probe tables** (sortable) + summary stats (medians/p95 and deltas)
 - **Trombone routing** hints on `traceroute`/`mtr`: a family that takes a detour on a probe where the other one proves the target is near
@@ -108,7 +107,7 @@ ping6.it always tries to compare like-for-like by running IPv4 and IPv6 on the *
 
 ping6.it creates **two Globalping measurements** (v4 and v6) and ensures they run on the **same probe set**:
 
-- First run selects probes normally (based on `From`, `Net`, limit, ASN/ISP filters, etc.)
+- First run selects probes normally (based on `From`, `Net`, limit, ASN filter, etc.)
 - Second run is executed on the **exact same probes** by referencing the first measurement id as `locations`
 
 The ordering depends on the **IPv6-capable probes only** toggle:
@@ -152,7 +151,7 @@ When the site has a RIPE Atlas key of its own, no key is asked for: measurements
 **Privacy note:** your own Atlas API key and your own Globalping token are not stored locally in your browser and are **never included in share links**.
 
 ### Target / Multi-target
-- **Single target:** one hostname (or IP literal for DNS on Globalping).
+- **Single target:** one hostname (or IP literal for DNS on Globalping). A pasted URL, a port or a final dot are fine: the hostname is taken out of them (`http` tests the whole URL, `dns` keeps the final dot).
 - **Multi-target:** paste multiple targets (one per line). ping6.it will run them sequentially and show a consolidated summary.
 
 ### Command
@@ -186,11 +185,8 @@ Number of probes to select.
 - Globalping is clamped to a small max (currently 10).
 - RIPE Atlas allows more (currently 50).
 
-### ASN / ISP
-Optional filters that constrain probe selection:
-
-- **ASN:** numeric ASN (e.g. `12345`) — recommended.
-- **ISP:** best-effort string label. Upstream support and metadata quality vary; prefer ASN when possible.
+### ASN
+Optional filter that constrains probe selection: a numeric ASN (e.g. `12345`).
 
 ### IPv6-capable probes only
 Ensures probe selection is driven by IPv6 reachability (or dual-stack tags on Atlas), then reuses the same probes for IPv4.
@@ -433,7 +429,6 @@ There is also an NLNOG Looking Glass proxy endpoint under `functions/api/nlnog/`
 - **RIPE Atlas is slower.** Results can take 10–60 seconds (or more) to stream in.
 - **Globalping availability varies.** Some geos and filters can return “no probes found”.
 - **IPv6-capable probes only** can reduce availability significantly in sparse regions.
-- **ISP filtering is best-effort.** Prefer ASN when possible.
 - **Turnstile is enforced for pair creation.** Automated usage without a valid challenge token will fail.
 - **Pair endpoints are rate-limited.** On `429`, check `Retry-After`.
 - **Trombone readings are leads, not proofs**, and the probe location check needs a reference point on the path or, for RIPE Atlas, an answer of a root server (see [Trombone routing and probe locations](#trombone-routing-and-probe-locations)).

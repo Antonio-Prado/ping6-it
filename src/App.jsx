@@ -1,5 +1,6 @@
 import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { waitForMeasurement } from "./lib/globalping";
+import { hostnameFromInput, isIncompleteHostname } from "./lib/hostInput";
 import { httpProtocolFor, parseHttpInput } from "./lib/httpInput";
 import { setStoredAtlasKey, waitForAtlasMeasurement } from "./lib/atlas";
 import { GEO_PRESETS } from "./geoPresets";
@@ -284,7 +285,6 @@ const COPY = {
     from: "From",
     probes: "Probes",
     asn: "ASN",
-    isp: "ISP",
     deltaAlert: "Δ alert (ms)",
 
     excludeUnstableProbes: "Exclude unstable probes",
@@ -455,7 +455,6 @@ const COPY = {
     helpGpToken: "From February 22, 2027, Globalping wants a token for HTTP tests with a path or a query; a hostname alone needs none. Create a free account on dash.globalping.io, then a token under Tokens, and paste it here. Kept in memory (not stored) and never included in share links.",
     helpGpTokenShared: ({ tests }) => `No token is needed: for HTTP tests with a path or a query ping6.it uses its own Globalping token, up to ${tests} tests an hour for each address. Paste your own token (dash.globalping.io → Tokens) to use your limits instead. Kept in memory (not stored) and never included in share links.`,
     helpAsn: "Filter probes by ASN (e.g. 12345).",
-    helpIsp: "ISP name filtering is not supported by the Globalping API: use an ASN when possible.",
     asnCellHint: "Click for ASN details.",
     asnDetailsTitle: "ASN details",
     asnDetailsAbout: "An ASN (Autonomous System Number) identifies the network announcing the probe's public IP. Atlas/Globalping may not always know it for both address families.",
@@ -539,7 +538,6 @@ const COPY = {
     tipSubPreset: "Refine probes within the selected macro-region.",
     placeholderProbes: "1-10",
     placeholderAsn: "e.g. 12345",
-    placeholderIsp: "ISP name",
     placeholderDeltaAlert: "e.g. 25",
     placeholderPort: "1-65535",
     placeholderResolver: "(empty = default)",
@@ -562,6 +560,7 @@ const COPY = {
     retryNotAvailable: "Retry is currently available only for Globalping and RIPE Atlas single-target runs.",
     errorTargetRequired: "Please enter a target hostname or URL.",
     errorHttpTarget: "For HTTP, enter a valid URL or hostname.",
+    errorHostnameIncomplete: ({ name }) => `"${name}" is not a complete hostname. Write it in full, for example www.example.com.`,
     errorHostnameRequired: "For the IPv4/IPv6 comparison, enter a hostname (not an IP).",
     errorMultiTargetRequired: "Enter one or more targets (one per line).",
     errorTurnstileMissing:
@@ -971,7 +970,6 @@ function applyUrlSettings(params, setters) {
     setHttpPort,
     setHttpResolver,
     setProbeAsn,
-    setProbeIsp,
     setDeltaThreshold,
   } = setters;
 
@@ -1023,8 +1021,6 @@ function applyUrlSettings(params, setters) {
 
   const asn = params.get("asn");
   if (asn) setProbeAsn(asn);
-  const isp = params.get("isp");
-  if (isp) setProbeIsp(isp);
   const threshold = params.get("delta");
   if (threshold) setDeltaThreshold(threshold);
 }
@@ -2376,7 +2372,6 @@ export default function App() {
   const [httpResolver, setHttpResolver] = useState(""); // empty => default resolver on probe
 
   const [probeAsn, setProbeAsn] = useState("");
-  const [probeIsp, setProbeIsp] = useState("");
   const [deltaThreshold, setDeltaThreshold] = useState("");
 
   const [history, setHistory] = useState(() => loadHistory());
@@ -2583,7 +2578,6 @@ export default function App() {
       setHttpPort,
       setHttpResolver,
       setProbeAsn,
-      setProbeIsp,
       setDeltaThreshold,
     });
 
@@ -3036,7 +3030,9 @@ ${paramLines}` : header;
       throw new Error(t("errorTargetRequired"));
     }
 
-    let effectiveTarget = trimmedTarget;
+    // An address of the web, a port or a final dot: the hostname is taken out of it.
+    const dns = cmd === "dns";
+    let effectiveTarget = hostnameFromInput(trimmedTarget, { dns });
 
     // HTTP: we also accept a full URL and split it into host/path/query.
     let httpEffectiveProto = httpProto;
@@ -3050,7 +3046,7 @@ ${paramLines}` : header;
         throw new Error(t("errorHttpTarget"));
       }
 
-      effectiveTarget = httpParsed.host;
+      effectiveTarget = hostnameFromInput(httpParsed.host);
 
       httpEffectiveProto = httpProtocolFor(httpProto, httpParsed.protocol);
       // manteniamo il selettore coerente se l'utente ha scritto http:// o https://
@@ -3067,6 +3063,10 @@ ${paramLines}` : header;
     // For DNS the input may also be an IP literal (e.g. PTR), so we don't block it.
     if (cmd !== "dns" && isIpLiteral(effectiveTarget)) {
       throw new Error(t("errorHostnameRequired"));
+    }
+    if (!effectiveTarget) throw new Error(t("errorTargetRequired"));
+    if (isIncompleteHostname(effectiveTarget, { dns })) {
+      throw new Error(t("errorHostnameIncomplete", { name: effectiveTarget }));
     }
 
     let measurementOptions = {};
@@ -3123,7 +3123,8 @@ ${paramLines}` : header;
     }
 
     return {
-      rawTarget: trimmedTarget,
+      // what the field shows from now on: the URL of an HTTP test, the hostname that is measured in the others
+      rawTarget: cmd === "http" ? trimmedTarget : effectiveTarget,
       effectiveTarget,
       measurementOptions,
       httpEffectiveProto,
@@ -3156,7 +3157,6 @@ ${paramLines}` : header;
       const location = { magic: fromWithTag || "world" };
       const parsedAsn = Number(probeAsn);
       if (Number.isFinite(parsedAsn) && parsedAsn > 0) location.asn = parsedAsn;
-      if (probeIsp.trim()) location.isp = probeIsp.trim();
 
       const targets = multiTargetMode ? parsedMultiTargets : [target];
       if (!targets.length) {
@@ -3336,7 +3336,6 @@ ${paramLines}` : header;
           },
           filters: {
             asn: probeAsn,
-            isp: probeIsp,
             deltaThreshold,
           },
           summary,
@@ -3424,7 +3423,6 @@ ${paramLines}` : header;
       const location = { magic: fromWithTag || "world" };
       const parsedAsn = Number(probeAsn);
       if (Number.isFinite(parsedAsn) && parsedAsn > 0) location.asn = parsedAsn;
-      if (probeIsp.trim()) location.isp = probeIsp.trim();
 
       const { effectiveTarget, measurementOptions } = buildMeasurementRequest(target, { syncHttpFields: false });
 
@@ -3610,7 +3608,6 @@ ${paramLines}` : header;
     setHttpResolver(opts.httpResolver ?? "");
     const filters = entry.filters || {};
     setProbeAsn(filters.asn ?? "");
-    setProbeIsp(filters.isp ?? "");
     setDeltaThreshold(filters.deltaThreshold ?? "");
   }
 
@@ -3624,7 +3621,6 @@ ${paramLines}` : header;
     params.set("limit", String(limit || 3));
     params.set("v6only", requireV6Capable ? "1" : "0");
     if (probeAsn) params.set("asn", probeAsn);
-    if (probeIsp) params.set("isp", probeIsp);
     if (deltaThreshold) params.set("delta", deltaThreshold);
     if (asnCard?.asn) params.set("asncard", String(asnCard.asn));
 
@@ -3667,7 +3663,6 @@ ${paramLines}` : header;
       v6only: requireV6Capable,
       filters: {
         asn: probeAsn,
-        isp: probeIsp,
         deltaThreshold,
       },
       summary,
@@ -3709,7 +3704,6 @@ ${paramLines}` : header;
       v6only: requireV6Capable,
       filters: {
         asn: probeAsn,
-        isp: probeIsp,
         deltaThreshold,
       },
       options: {
@@ -3761,7 +3755,6 @@ ${paramLines}` : header;
       v6only: requireV6Capable,
       filters: {
         asn: probeAsn,
-        isp: probeIsp,
         deltaThreshold,
       },
       summary,
@@ -3920,7 +3913,6 @@ ${paramLines}` : header;
       v6only: requireV6Capable,
       filters: {
         asn: probeAsn,
-        isp: probeIsp,
         deltaThreshold,
       },
       options: {
@@ -3979,7 +3971,6 @@ ${paramLines}` : header;
       v6only: requireV6Capable,
       filters: {
         asn: probeAsn,
-        isp: probeIsp,
         deltaThreshold,
       },
       options: {
@@ -5585,17 +5576,6 @@ ${paramLines}` : header;
             </label>
 
             <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-              {t("isp")} <Help text={t("helpIsp")} />{" "}
-              <input
-                value={probeIsp}
-                onChange={(e) => setProbeIsp(e.target.value)}
-                disabled={running || backend === "atlas"}
-                placeholder={t("placeholderIsp")}
-                style={{ padding: 6, width: 140 }}
-              />
-            </label>
-
-            <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
               {t("deltaAlert")} <Help text={t("helpDeltaAlert")} />{" "}
               <input
                 value={deltaThreshold}
@@ -6322,12 +6302,11 @@ ${paramLines}` : header;
                 </div>
                 <div style={{ fontSize: 13, opacity: 0.8, marginTop: 4 }}>
                   {t("from")} {entry.from} · {t("probes").toLowerCase()} {entry.limit} · {t("net").toLowerCase()} {entry.gpTag}
-                  {entry.filters && (entry.filters.asn || entry.filters.isp || entry.filters.deltaThreshold) && (
+                  {entry.filters && (entry.filters.asn || entry.filters.deltaThreshold) && (
                     <>
                       {" · "}{t("filters")} {entry.filters.asn ? `ASN ${entry.filters.asn}` : ""}
-                      {entry.filters.isp ? `${entry.filters.asn ? ", " : ""}ISP ${entry.filters.isp}` : ""}
                       {entry.filters.deltaThreshold
-                        ? `${entry.filters.asn || entry.filters.isp ? ", " : ""}Δ>${entry.filters.deltaThreshold}ms`
+                        ? `${entry.filters.asn ? ", " : ""}Δ>${entry.filters.deltaThreshold}ms`
                         : ""}
                     </>
                   )}
@@ -6541,12 +6520,11 @@ ${paramLines}` : header;
               <div style={{ fontSize: 13, opacity: 0.8, marginTop: 4 }}>
                 {t("from")} {reportData.from} · {t("probes").toLowerCase()} {reportData.limit} · {t("net").toLowerCase()} {reportData.net} ·{" "}
                 {t("ipv6OnlyShort")} {reportData.v6only ? t("ipv6OnlyYes") : t("ipv6OnlyNo")}
-                {reportData.filters && (reportData.filters.asn || reportData.filters.isp || reportData.filters.deltaThreshold) && (
+                {reportData.filters && (reportData.filters.asn || reportData.filters.deltaThreshold) && (
                   <>
                     {" · "}{t("filters")} {reportData.filters.asn ? `ASN ${reportData.filters.asn}` : ""}
-                    {reportData.filters.isp ? `${reportData.filters.asn ? ", " : ""}ISP ${reportData.filters.isp}` : ""}
                     {reportData.filters.deltaThreshold
-                      ? `${reportData.filters.asn || reportData.filters.isp ? ", " : ""}Δ>${reportData.filters.deltaThreshold}ms`
+                      ? `${reportData.filters.asn ? ", " : ""}Δ>${reportData.filters.deltaThreshold}ms`
                       : ""}
                   </>
                 )}

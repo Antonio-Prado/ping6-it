@@ -298,7 +298,6 @@ export function sanitizeLocations(locations) {
   if (typeof loc.magic === "string" && loc.magic.trim()) out.magic = loc.magic.trim();
   const asn = Number(loc.asn);
   if (Number.isFinite(asn) && asn > 0) out.asn = asn;
-  if (typeof loc.isp === "string" && loc.isp.trim()) out.isp = loc.isp.trim();
 
   return Object.keys(out).length ? [out] : [];
 }

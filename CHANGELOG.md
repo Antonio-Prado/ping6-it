@@ -14,7 +14,11 @@ The format is based on **Keep a Changelog**, and this project aims to follow **S
 - RIPE Atlas is no longer labelled as experimental.
 - The RIPE Atlas key of the site is never used to read a measurement (only a key sent by the visitor is), so it cannot open private measurements of its owner.
 
+### Removed
+- The *ISP* filter: Globalping does not have it, so that every run that used it failed, and RIPE Atlas never had it. *ASN* does the same.
+
 ### Fixed
+- A URL, a port or a final dot in *Target* no longer make a ping, a traceroute, an mtr or a DNS query fail: the hostname is taken out of them, and shown in the field. A word alone (`google`) is refused at once, with a message that says what to write.
 - HTTP tests run with the protocol chosen in *Proto*: HTTP2 was sent as HTTPS, and with a hostname alone every choice became HTTPS.
 - The probe map was a broken image: the static-map service it relied on (`staticmap.openstreetmap.de`) no longer answers. The map is now laid out by the page from the tiles of OpenStreetMap, zoomed on the probes of the measurement.
 - Pressing *Ping the anchors of RIPE Atlas* on a RIPE Atlas measurement moved the page up to the human verification next to *Run*, away from the results. The page now stays where it is, and the box is brought back into view when the pings end.
