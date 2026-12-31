@@ -89,6 +89,8 @@ Globalping provides a distributed probe network and an API for measurements. pin
 
 No account is needed, except for `http` with a path or a query: from **February 22, 2027** Globalping [wants a token](https://blog.globalping.io/http-measurements-authentication/) for those. ping6.it uses the one of the site (`GLOBALPING_TOKEN`, see [Cloudflare Pages configuration](#cloudflare-pages-configuration)), within its limits, or one that the visitor pastes in the UI (kept in memory, never stored).
 
+Every request to Globalping goes through the functions of the site and is signed by it (`User-Agent: ping6.it (https://ping6.it)`, in `functions/api/_lib/globalpingAgent.js`: change it if you run a copy of your own). The `User-Agent`, the `Referer` and the cookies of the visitor's browser are not passed on.
+
 ### RIPE Atlas
 
 RIPE Atlas can provide significantly more probes in some regions, but it comes with different constraints:
@@ -383,8 +385,14 @@ This repo includes Cloudflare Pages Functions used by the UI:
 - `POST /api/measurements-pair`
   Creates a Globalping v4/v6 measurement pair and validates **Cloudflare Turnstile** server-side.
 
+- `POST /api/measurements-single`
+  Creates one Globalping measurement, IPv4 or IPv6, to retry the family that failed; it can run on the same probes as an earlier one (`sameProbesAs`). Same **Turnstile** validation.
+
 - `POST /api/atlas/measurements-pair`
   Creates a RIPE Atlas v4/v6 measurement pair (single Atlas API request) and validates **Cloudflare Turnstile** server-side.
+
+- `POST /api/atlas/measurements-single`
+  Creates one RIPE Atlas measurement, IPv4 or IPv6, on the same probes as an earlier one (`sameProbesAs`), to retry the family that failed. Same **Turnstile** validation.
 
 - `GET /api/atlas/measurements/:id`
   Reads and normalizes RIPE Atlas measurement results (with best-effort probe metadata caching).
@@ -406,6 +414,15 @@ This repo includes Cloudflare Pages Functions used by the UI:
 
 - `GET /api/asn/:asn`
   Fetches ASN metadata from RIPEstat (with edge caching; optional KV binding).
+
+- `POST /api/ipmeta`
+  Finds the ASN, the prefix and the holder of up to 200 public IP addresses, such as the hops of a path (RIPEstat, then Team Cymru, then BGPView; kept for 7 days in KV, or for an hour in the edge cache without it).
+
+- `POST /api/report`
+  Stores the results of a report and returns the id of its short link, `/r/<id>` (**Turnstile**; needs `REPORT_KV` or `ASN_META_KV`).
+
+- `GET /api/report/:id`
+  Reads a stored report.
 
 There is also an NLNOG Looking Glass proxy endpoint under `functions/api/nlnog/` (currently not exposed in the UI).
 
@@ -469,9 +486,11 @@ ping6.it is designed to run on **Cloudflare Pages** with Pages Functions.
 - KV binding **`ASN_META_KV`** (recommended)
   - Used for ASN metadata caching
   - Can also be used for rate limiting storage (zero-config)
+- KV binding `IPMETA_KV` (optional): the cache of `POST /api/ipmeta` when `ASN_META_KV` is not bound
 - KV binding `REPORT_KV` (recommended)
   - Enables short report links (`/r/<id>`) by storing report bundles with a TTL (default: 30 days; configurable via `REPORT_TTL_DAYS`).
 - KV binding `RATE_LIMIT_KV` (optional separate storage for rate limiting)
+- `VITE_COMMIT_SHA` (build variable): the commit that the *Source* link of the page points to. On Pages it is set by the build command: `VITE_COMMIT_SHA=$CF_PAGES_COMMIT_SHA npm run build`.
 
 #### SEO & social previews
 
