@@ -1,15 +1,19 @@
-// Tests for the token of Globalping (HTTP tests with a path or a query), with Globalping and Turnstile faked. Run with: npm test
+// Tests for the requests to Globalping (the token of the HTTP tests with a path or a query, the User-Agent), with Globalping and Turnstile faked. Run with: npm test
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 
 import { needsGlobalpingToken, sharedGlobalpingLimits } from "../functions/api/_lib/globalpingToken.js";
 import { onRequestGet as config } from "../functions/api/globalping/config.js";
+import { onRequest as create } from "../functions/api/globalping/measurements/index.js";
+import { onRequest as read } from "../functions/api/globalping/measurements/[id].js";
 import { onRequestPost as pair } from "../functions/api/measurements-pair.js";
 import { onRequestPost as single } from "../functions/api/measurements-single.js";
 
 const realFetch = globalThis.fetch;
 const GLOBALPING = "https://api.globalping.io/v1/measurements";
+const AGENT = "ping6.it (https://ping6.it)";
 let created;
+let reads;
 let answer;
 
 // A KV namespace in memory, as the rate limiter uses it.
@@ -20,12 +24,18 @@ function fakeKv() {
 
 beforeEach(() => {
   created = [];
+  reads = [];
   answer = () => [{ id: `gp${created.length}` }, 202];
   globalThis.fetch = async (url, init = {}) => {
     const ok = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
     if (String(url).includes("turnstile")) return ok({ success: true, action: "ping6_run", hostname: "ping6.it" });
+    const headers = new Headers(init.headers);
+    if (init.method === "GET") {
+      reads.push({ url: String(url), headers: Object.fromEntries(headers) });
+      return ok({ id: "gp1", status: "finished" });
+    }
     assert.equal(String(url), GLOBALPING);
-    created.push({ auth: init.headers.authorization || "", body: JSON.parse(init.body) });
+    created.push({ auth: headers.get("authorization") || "", agent: headers.get("user-agent"), body: JSON.parse(init.body) });
     return ok(...answer());
   };
 });
@@ -129,4 +139,23 @@ test("without any token the request goes as it is, and the answer of Globalping 
   const data = await res.json();
   assert.deepEqual([data.error, data.details.error.type], ["globalping_failed", "authentication_required"]);
   assert.deepEqual(auths(), [""]);
+});
+
+test("every request to Globalping is signed by the site, and carries nothing of the visitor's browser", async () => {
+  const visitor = { "user-agent": "Mozilla/5.0", referer: "https://ping6.it/?target=x", cookie: "a=b", "if-none-match": 'W/"1"', accept: "application/json" };
+  const e = env();
+  assert.equal((await pair({ request: request(body({}), visitor), env: e })).status, 200);
+  assert.equal((await single({ request: request(body({}, { ipVersion: 4 }), visitor), env: e })).status, 200);
+  assert.equal((await create({ request: request({ type: "ping", target: "example.org", locations: "abc" }, visitor), env: e })).status, 202);
+  assert.deepEqual(created.map((c) => c.agent), [AGENT, AGENT, AGENT, AGENT]);
+
+  const realCaches = globalThis.caches;
+  globalThis.caches = { default: { match: async () => undefined, put: async () => {} } };
+  try {
+    const res = await read({ request: new Request("https://ping6.it/api/globalping/measurements/gp1", { headers: { ...visitor, "CF-Connecting-IP": "203.0.113.7" } }), env: e, params: { id: "gp1" } });
+    assert.equal(res.status, 200);
+  } finally {
+    globalThis.caches = realCaches;
+  }
+  assert.deepEqual(reads, [{ url: `${GLOBALPING}/gp1`, headers: { accept: "application/json", "if-none-match": 'W/"1"', "user-agent": AGENT } }]);
 });

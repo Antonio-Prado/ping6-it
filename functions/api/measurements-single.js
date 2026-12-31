@@ -1,3 +1,4 @@
+import { GLOBALPING_USER_AGENT } from "./_lib/globalpingAgent.js";
 import { resolveGlobalpingToken, spendSharedGlobalpingBudget } from "./_lib/globalpingToken.js";
 import { applyRateLimit } from "./_lib/rateLimit.js";
 import {
@@ -39,7 +40,7 @@ function normalizeSameProbesAs(value) {
 async function postJson(url, payload, token, signal) {
   const res = await fetch(url, {
     method: "POST",
-    headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    headers: { "content-type": "application/json", "user-agent": GLOBALPING_USER_AGENT, ...(token ? { authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify(payload),
     signal,
   });

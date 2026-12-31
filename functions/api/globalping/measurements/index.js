@@ -1,3 +1,4 @@
+import { GLOBALPING_USER_AGENT } from "../../_lib/globalpingAgent.js";
 import { tooManyRequests } from "../../_lib/rateLimit.js";
 
 const UPSTREAM = "https://api.globalping.io/v1/measurements";
@@ -169,6 +170,7 @@ export async function onRequest(context) {
 
   const headers = new Headers();
   headers.set("content-type", "application/json");
+  headers.set("user-agent", GLOBALPING_USER_AGENT);
 
   const auth = req.headers.get("authorization");
   if (auth) headers.set("authorization", auth);

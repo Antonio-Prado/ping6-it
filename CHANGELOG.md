@@ -7,6 +7,7 @@ The format is based on **Keep a Changelog**, and this project aims to follow **S
 ## [Unreleased]
 
 ### Changed
+- Requests to Globalping are signed by the site (`User-Agent: ping6.it (https://ping6.it)`); reading a measurement no longer passes on the headers of the visitor's browser.
 - The address of the project on pages.dev (`ping6-it.pages.dev`) sends the page and the API to ping6.it, where the firewall, the bot detection and the rate limiting rule of the zone apply; a Turnstile token is accepted from ping6.it only.
 - `Cross-Origin-Opener-Policy: same-origin` on every file; `security.txt` expires on 2027-11-14.
 - Globalping is the backend on every visit: the page no longer reopens on the backend used last (a share link or a history entry still selects its own).
