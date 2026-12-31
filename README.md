@@ -285,7 +285,7 @@ Basic:
 
 Advanced:
 - **Method**
-- **Proto:** `http` / `https`
+- **Proto:** `http` / `https` / `http2` (the scheme of a full URL, when there is one, wins; `http2` goes with `https://`)
 - **Path / Query / Port** (a path or a query needs a Globalping token from February 22, 2027, except `/robots.txt`, `/favicon.ico`, `/.well-known/` and files named `globalping-…`; see [Globalping](#globalping-default))
 - **Resolver:** optional; empty means probe default resolver
 

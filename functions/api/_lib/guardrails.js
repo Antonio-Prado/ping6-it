@@ -23,7 +23,7 @@ const DNS_QTYPES = new Set([
 
 const TR_PROTOCOLS = new Set(["ICMP", "UDP", "TCP"]);
 const DNS_PROTOCOLS = new Set(["UDP", "TCP"]);
-const HTTP_PROTOCOLS = new Set(["HTTP", "HTTPS"]);
+const HTTP_PROTOCOLS = new Set(["HTTP", "HTTPS", "HTTP2"]);
 const HTTP_METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
 
 function clampInt(value, { min, max, fallback }) {
